@@ -65,6 +65,8 @@ Activation binds the key in the central licensing service to a stable device-der
 
 The licence service issues separate `nurse-cbt` and `caosce-platform` product keys using the existing `NCBT-XXXXX-...` key format, and signs the corresponding product ID into each licence. Activation requests include the expected product, so a CBT key cannot be accidentally bound by CAOSCE (or vice versa). Existing CBT rows are kept as `nurse-cbt`; the service adds the product column and enforces a separate installation binding for each licence.
 
+CAOSCE uses the same central licensing service and Ed25519 signing key as CBT; it does not need a second licensing system. The product ID keeps each key specific to its application. Configure the CAOSCE installer's repository variables with the same service HTTPS URL and matching public verification key used by the existing CBT deployment. Only the public key belongs in the installer configuration; never copy or expose the signing private key.
+
 The portal only accepts the API origin configured in `PORTAL_ORIGIN`; keep the portal and API origins aligned. Development defaults to `http://127.0.0.1:18080` for the API. Restart Vite after changing environment configuration. For a production build, set `VITE_LICENSING_API_URL` to the public HTTPS API origin before running `npm run build`.
 
 ## Licensing service integration tests
