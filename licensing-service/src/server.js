@@ -71,7 +71,7 @@ app.use(helmet());
 app.use(
   cors({
     origin: process.env.PORTAL_ORIGIN,
-    methods: ["GET", "POST"],
+    methods: ["GET", "POST", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
@@ -626,6 +626,53 @@ app.get(
       "SELECT id,product,institution_id,institution_name,contact_email,plan,status,installation_id,max_candidates,issued_at,expires_at,activated_at,features,created_at FROM licenses ORDER BY created_at DESC LIMIT 1000",
     );
     res.json({ data: rows });
+  }),
+);
+
+app.delete(
+  "/api/admin/institutions/:institutionId",
+  adminAuth,
+  wrap(async (req, res) => {
+    if (req.admin.role !== "SUPER_ADMIN")
+      return res.status(403).json({ message: "Super administrator access required" });
+    const institutionId = String(req.params.institutionId || "").trim();
+    if (!/^[A-Za-z0-9_-]{2,64}$/.test(institutionId))
+      return res.status(400).json({ message: "Invalid institution ID" });
+    if (req.body?.confirmation !== institutionId)
+      return res.status(400).json({ message: "Enter the institution ID to confirm deletion" });
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        "SELECT id,institution_name FROM licenses WHERE institution_id=$1 FOR UPDATE",
+        [institutionId],
+      );
+      if (!rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ message: "School not found" });
+      }
+      await client.query("DELETE FROM licenses WHERE institution_id=$1", [institutionId]);
+      await recordLicenseEvent(client, {
+        type: "INSTITUTION_DELETED",
+        actorEmail: req.admin.sub,
+        metadata: {
+          institutionId,
+          institutionName: rows[0].institution_name,
+          deletedLicences: rows.length,
+        },
+      });
+      await client.query("COMMIT");
+      res.json({
+        message: "School and associated licences deleted",
+        data: { institutionId, deletedLicences: rows.length },
+      });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }),
 );
 

@@ -243,6 +243,28 @@ test(
         ["LICENSE_ACTIVATED", "LICENSE_ACTIVATED", "LICENSE_ISSUED", "LICENSE_REVOKED"],
       );
       assert.equal(JSON.stringify(licenseEvents).includes(activationKey), false, "audit records must not contain activation keys");
+
+      const deleteInstitution = await fetch(`${apiUrl}/api/admin/institutions/${encodeURIComponent(institutionId)}`, {
+        method: "DELETE",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: institutionId }),
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(deleteInstitution.status, 200);
+      const deletedBody = await deleteInstitution.json();
+      assert.equal(deletedBody.data.deletedLicences, 2);
+      const remainingLicences = await pool.query(
+        "SELECT count(*)::int AS count FROM licenses WHERE institution_id=$1",
+        [institutionId],
+      );
+      assert.equal(remainingLicences.rows[0].count, 0);
+      const deletionEvent = await pool.query(
+        "SELECT license_id,metadata->>'deletedLicences' AS deleted_licences FROM license_events WHERE event_type='INSTITUTION_DELETED' AND metadata->>'institutionId'=$1",
+        [institutionId],
+      );
+      assert.equal(deletionEvent.rows.length, 1);
+      assert.equal(deletionEvent.rows[0].license_id, null);
+      assert.equal(deletionEvent.rows[0].deleted_licences, "2");
     } finally {
       if (child) {
         child.kill();
@@ -263,6 +285,11 @@ test(
         await pool.query("DELETE FROM license_events WHERE license_id=$1", [caosceLicenseId]).catch(() => {});
         await pool.query("DELETE FROM licenses WHERE id=$1", [caosceLicenseId]).catch(() => {});
       }
+      await pool.query(
+        "DELETE FROM license_events WHERE event_type='INSTITUTION_DELETED' AND metadata->>'institutionId'=$1",
+        [institutionId],
+      ).catch(() => {});
+      await pool.query("DELETE FROM licenses WHERE institution_id=$1", [institutionId]).catch(() => {});
       await pool.query("DELETE FROM licensing_admins WHERE id=$1", [adminId]).catch(() => {});
       await pool.end();
     }

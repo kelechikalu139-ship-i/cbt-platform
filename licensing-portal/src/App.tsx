@@ -12,6 +12,8 @@ import {
   Copy,
   Download,
   LogOut,
+  Trash2,
+  ChevronDown,
 } from "lucide-react";
 
 const configuredApiUrl = import.meta.env.VITE_LICENSING_API_URL?.trim();
@@ -27,7 +29,7 @@ const configuredCaosceInstallerUrl = import.meta.env.VITE_CAOSCE_INSTALLER_URL?.
 const FALLBACK_INSTALLER_URL =
   "https://github.com/kelechikalu139-ship-i/cbt-platform/releases/download/v1.0.32/The-Platform-CBT-Setup-1.0.32-unsigned.exe";
 const FALLBACK_CAOSCE_INSTALLER_URL =
-  "https://github.com/kelechikalu139-ship-i/cbt-platform/releases/download/caosce-v1.0.49/CAOSCE-Platform-Setup-v1.0.49.exe";
+  "https://github.com/kelechikalu139-ship-i/cbt-platform/releases/download/caosce-v1.0.50/CAOSCE-Platform-Setup-v1.0.50.exe";
 
 function normalizeDownloadUrl(value: string | undefined): string | null {
   if (!value) return null;
@@ -37,6 +39,25 @@ function normalizeDownloadUrl(value: string | undefined): string | null {
     return url.protocol === "https:" ? url.toString() : null;
   } catch {
     return null;
+  }
+}
+async function deleteInstitution() {
+  if (!deleteTarget || deleteConfirmation.trim() !== deleteTarget.institutionId) return;
+  setDeleteBusy(true);
+  setError("");
+  try {
+    await request(`/api/admin/institutions/${encodeURIComponent(deleteTarget.institutionId)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ confirmation: deleteConfirmation.trim() }),
+    });
+    setSuccessNotice(`Deleted ${deleteTarget.institutionName} and ${deleteTarget.licenceCount} associated licence record(s).`);
+    setDeleteTarget(null);
+    setDeleteConfirmation("");
+    await load();
+  } catch (e: unknown) {
+    setError(e instanceof Error ? e.message : "Could not delete the school.");
+  } finally {
+    setDeleteBusy(false);
   }
 }
 function normalizeHttpsDownloadUrl(value: string | undefined): string | null {
@@ -82,7 +103,7 @@ type LicenceEvent = {
   event_type: string;
   actor_email?: string | null;
   installation_id?: string | null;
-  metadata?: { product?: ProductId };
+  metadata?: { product?: ProductId; institutionId?: string; institutionName?: string };
   created_at: string;
 };
 type AdminAccount = { id: string; email: string; role: string; status: string; created_at: string; last_login_at?: string | null };
@@ -145,6 +166,10 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<"all" | Licence["status"]>("all");
   const [searchText, setSearchText] = useState("");
   const [issueBusy, setIssueBusy] = useState(false);
+  const [successNotice, setSuccessNotice] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{ institutionId: string; institutionName: string; licenceCount: number } | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [copyNotice, setCopyNotice] = useState("");
   const [installerDownloadUrl, setInstallerDownloadUrl] = useState<string | null>(() =>
     normalizeDownloadUrl(FALLBACK_INSTALLER_URL),
@@ -300,6 +325,7 @@ export default function App() {
     ].some((value) => value.toLocaleLowerCase().includes(query));
     return matchesProduct && matchesStatus && matchesSearch;
   });
+  const schoolCount = new Set(items.map((licence) => licence.institution_id)).size;
   async function login(e: React.FormEvent) {
     e.preventDefault();
     if (loginBusy) return;
@@ -542,11 +568,11 @@ export default function App() {
   if (authMode === "mfa-login" && !token)
     return (
       <main className="login">
-        <div className="brand"><div className="logo"><ShieldCheck /></div><p className="eyebrow">ACCOUNT SECURITY</p><h1>Verify itâ€™s you</h1><p className="muted">Enter a current code from your authenticator app or use one recovery code.</p></div>
+        <div className="brand"><div className="logo"><ShieldCheck /></div><p className="eyebrow">ACCOUNT SECURITY</p><h1>Verify it's you</h1><p className="muted">Enter a current code from your authenticator app or use one recovery code.</p></div>
         <section className="panel loginpanel"><form className="authfields" onSubmit={login}>
           <h2>Multi-factor verification</h2><p className="muted">Signing in as {email}</p>
           <label>Authenticator or recovery code<input type="text" autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoFocus required /></label>
-          {error && <p className="error">{error}</p>}<button className="primary" disabled={loginBusy}><span className="spinner" aria-hidden="true" />{loginBusy ? "Verifyingâ€¦" : <><LogIn size={17} /> Verify and sign in</>}</button>
+          {error && <p className="error">{error}</p>}<button className="primary" disabled={loginBusy}>{loginBusy && <span className="spinner" aria-hidden="true" />}{loginBusy ? "Verifying..." : <><LogIn size={17} /> Verify and sign in</>}</button>
           <button type="button" className="secondary" onClick={() => { setAuthMode("login"); setMfaCode(""); setMfaChallengeToken(""); setError(""); }}>Back to email and password</button>
         </form></section>
       </main>
@@ -562,7 +588,7 @@ export default function App() {
             <form className="authfields" onSubmit={verifyMfaSetup}>
               <h2>Connect an authenticator app</h2><p className="muted">Scan this QR code in Google Authenticator, Microsoft Authenticator, or another TOTP app. You can also enter the setup key manually.</p>
               {mfaQrDataUrl && <img className="mfa-qr" src={mfaQrDataUrl} alt="Authenticator setup QR code" />}
-              <label>Setup key<div className="mfa-secret"><code>{mfaSecret || "Generatingâ€¦"}</code><button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(mfaSecret)}>Copy</button></div></label>
+              <label>Setup key<div className="mfa-secret"><code>{mfaSecret || "Generating..."}</code><button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(mfaSecret)}>Copy</button></div></label>
               <p className="hint">Then enter the current six-digit code from the app to confirm setup.</p>
               <label>Authenticator code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaSetupCode} onChange={(e) => setMfaSetupCode(e.target.value.replace(/\D/g, ""))} required /></label>
               {error && <p className="error">{error}</p>}<button className="primary" disabled={!mfaSecret}>Enable MFA</button>
@@ -590,7 +616,7 @@ export default function App() {
         </div>
         <section className="panel loginpanel">
           {authMode === "bootstrap" ? bootstrapStatus === "checking" ? (
-            <div className="authfields"><h2>Checking setup link</h2><p className="muted">Verifying this one-time super-admin linkâ€¦</p></div>
+            <div className="authfields"><h2>Checking setup link</h2><p className="muted">Verifying this one-time super-admin link...</p></div>
           ) : bootstrapStatus === "closed" ? (
             <div className="authfields"><h2>Super-admin setup unavailable</h2><p className="muted">This setup link has expired or has already been used.</p><button className="secondary" onClick={() => { setAuthMode("login"); setBootstrapToken(""); window.history.replaceState({}, "", window.location.pathname); }}>Back to sign in</button></div>
           ) : (
@@ -640,7 +666,7 @@ export default function App() {
           <label>Authenticator or recovery code<input type="text" autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="6-digit code or recovery code" /></label>
           {error && <p className="error">{error}</p>}
           <button className="primary" disabled={loginBusy}>
-            {loginBusy ? <><span className="spinner" aria-hidden="true" /> Signing inâ€¦</> : <><LogIn size={17} /> Sign in securely</>}
+            {loginBusy ? <><span className="spinner" aria-hidden="true" /> Signing in...</> : <><LogIn size={17} /> Sign in securely</>}
           </button>
           <p className="hint">
             Administrator accounts are created by the super-admin. Contact your product owner if you need access.
@@ -659,7 +685,7 @@ export default function App() {
           </div>
           <div>
             <b>Product Licensing</b>
-            <span>Administrator console Â· {user?.email}</span>
+            <span>Administrator console | {user?.email}</span>
           </div>
         </div>
         <div className="headeractions">
@@ -680,7 +706,7 @@ export default function App() {
           </button>
         </div>
       </header>
-      <section className="intro">
+      <section className="intro dashboard-hero">
         <div>
           <p className="eyebrow">CUSTOMER LICENSING</p>
           <h1>Licensing dashboard</h1>
@@ -717,12 +743,13 @@ export default function App() {
         </button>
       </section>
       {error && <div className="alert">{error}</div>}
+      {successNotice && <div className="success-alert" role="status">{successNotice}</div>}
       {issued && (
         <section className="panel issued">
           <div>
             <KeyRound />
             <div>
-              <h2>{PRODUCT_NAMES[issued.product]} product key â€” shown once</h2>
+              <h2>{PRODUCT_NAMES[issued.product]} product key - shown once</h2>
               <p className="muted">
                 Copy this key and send it to the customer using a secure
                 channel. It cannot be retrieved later.
@@ -875,7 +902,7 @@ export default function App() {
             </button>
             <button className="primary" disabled={issueBusy}>
               {issueBusy
-                ? <><span className="spinner" aria-hidden="true" /> Generating keyâ€¦</>
+                ? <><span className="spinner" aria-hidden="true" /> Generating key...</>
                 : <><KeyRound size={16} /> Generate product key</>}
             </button>
           </div>
@@ -897,6 +924,11 @@ export default function App() {
         </form>
       )}
       <section className="stats" aria-label="Licence summary">
+        <div className="panel">
+          <span>Licensed schools</span>
+          <b>{schoolCount}</b>
+          <small>Across {items.length} product licences</small>
+        </div>
         <div className="panel">
           <span>Total licences</span>
           <b>{items.length}</b>
@@ -928,7 +960,7 @@ export default function App() {
             <h2>Customer register</h2>
             <p className="muted">Showing {visibleItems.length} of {items.length} licences</p>
           </div>
-          {busy && <span className="muted">Loadingâ€¦</span>}
+          {busy && <span className="muted">Loading...</span>}
         </div>
         <div className="tabletools">
           <label className="searchfield">
@@ -1018,7 +1050,7 @@ export default function App() {
                     <b>{x.institution_name}</b>
                     <small>
                       {x.institution_id}
-                      {x.contact_email ? ` Â· ${x.contact_email}` : ""}
+                      {x.contact_email ? ` | ${x.contact_email}` : ""}
                     </small>
                   </td>
                   <td>{x.plan}</td>
@@ -1077,6 +1109,23 @@ export default function App() {
                           <Ban size={16} />
                         </button>
                       )}
+                      {user?.role === "SUPER_ADMIN" && (
+                        <button
+                          className="iconbutton danger"
+                          aria-label={`Delete school ${x.institution_name}`}
+                          title="Delete school and all associated licences"
+                          onClick={() => {
+                            setDeleteConfirmation("");
+                            setDeleteTarget({
+                              institutionId: x.institution_id,
+                              institutionName: x.institution_name,
+                              licenceCount: items.filter((item) => item.institution_id === x.institution_id).length,
+                            });
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -1093,13 +1142,14 @@ export default function App() {
           )}
         </div>
       </section>
-      <section className="panel tablepanel activitypanel">
-        <div className="tabletitle">
+      <details className="panel activitypanel">
+        <summary className="activity-summary">
           <div>
             <h2>Recent licensing activity</h2>
-            <p className="muted">Latest 100 recorded events</p>
+            <p className="muted">Latest {events.length} recorded events. Expand to review the audit history.</p>
           </div>
-        </div>
+          <ChevronDown className="activity-chevron" size={18} aria-hidden="true" />
+        </summary>
         <div className="tablewrap">
           <table>
             <thead>
@@ -1116,18 +1166,18 @@ export default function App() {
               {events.map((event) => (
                 <tr key={event.id}>
                   <td>{fmtTimestamp(event.created_at)}</td>
-                  <td>{event.metadata?.product ? PRODUCT_NAMES[event.metadata.product] : "â€”"}</td>
+                  <td>{event.metadata?.product ? PRODUCT_NAMES[event.metadata.product] : event.event_type === "INSTITUTION_DELETED" ? "School" : "-"}</td>
                   <td>{event.event_type.replace(/_/g, " ")}</td>
                   <td>{event.actor_email || "School installation"}</td>
-                  <td>{event.installation_id || "â€”"}</td>
-                  <td>{event.license_id || "Deleted licence"}</td>
+                  <td>{event.installation_id || "-"}</td>
+                  <td>{event.license_id || event.metadata?.institutionId || "Deleted licence"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {!events.length && <div className="empty">No licensing activity recorded yet.</div>}
         </div>
-      </section>
+      </details>
       {user?.role === "SUPER_ADMIN" && (
         <section className="panel tablepanel activitypanel">
           <div className="tabletitle"><div><h2>Administrator access</h2><p className="muted">Invite staff and manage active portal accounts.</p></div></div>
@@ -1139,8 +1189,32 @@ export default function App() {
           <div className="tablewrap"><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Last sign in</th><th>Action</th></tr></thead><tbody>{admins.map((account) => <tr key={account.id}><td>{account.email}</td><td>{account.role.replace("_", " ")}</td><td>{account.status}</td><td>{account.last_login_at ? fmtTimestamp(account.last_login_at) : "Never"}</td><td>{account.status === "ACTIVE" && account.id !== user.id && <button className="iconbutton danger" title={`Disable ${account.email}`} onClick={() => void disableAdmin(account)}><Ban size={16} /></button>}</td></tr>)}</tbody></table></div>
         </section>
       )}
+      {deleteTarget && (
+        <div className="dialog-backdrop">
+          <section className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-school-title" aria-describedby="delete-school-description">
+            <h2 id="delete-school-title">Delete {deleteTarget.institutionName}?</h2>
+            <p id="delete-school-description">
+              This permanently removes the school and all {deleteTarget.licenceCount} associated licence record(s). Audit history is retained. Offline installations may remain usable until they reconnect or their licence expires.
+            </p>
+            <label htmlFor="delete-school-confirmation">Type the institution ID to confirm: <b>{deleteTarget.institutionId}</b></label>
+            <input
+              id="delete-school-confirmation"
+              autoFocus
+              autoComplete="off"
+              value={deleteConfirmation}
+              onChange={(e) => setDeleteConfirmation(e.target.value)}
+            />
+            <div className="dialog-actions">
+              <button className="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button className="delete-confirm" disabled={deleteBusy || deleteConfirmation.trim() !== deleteTarget.institutionId} onClick={() => void deleteInstitution()}>
+                {deleteBusy ? "Deleting..." : "Delete school"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       <footer>
-        Private product-owner portal Â· Use HTTPS, strong credentials, and
+        Private product-owner portal | Use HTTPS, strong credentials, and
         restricted access in production.
       </footer>
     </main>
