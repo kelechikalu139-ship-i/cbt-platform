@@ -173,13 +173,15 @@ test(
       assert.equal(caosceIssuedBody.data.product, "caosce-platform");
       assert.match(caosceIssuedBody.data.activationKey, /^NCBT-(?:[A-F0-9]{5}-){7}[A-F0-9]{5}$/);
 
-      const activate = async (targetInstallationId) => fetch(`${apiUrl}/api/public/activate`, {
+      const activate = async (targetInstallationId, product = "nurse-cbt") => fetch(`${apiUrl}/api/public/activate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ activationKey, installationId: targetInstallationId }),
+        body: JSON.stringify({ activationKey, installationId: targetInstallationId, product }),
         signal: AbortSignal.timeout(5000),
       });
 
+      const wrongProduct = await activate(installationId, "caosce-platform");
+      assert.equal(wrongProduct.status, 400, "a key for another product must not be bound");
       const first = await activate(installationId);
       assert.equal(first.status, 200);
       const firstBody = await first.json();
@@ -193,12 +195,20 @@ test(
         body: JSON.stringify({
           activationKey: caosceIssuedBody.data.activationKey,
           installationId: crypto.randomUUID(),
+          product: "caosce-platform",
         }),
         signal: AbortSignal.timeout(5000),
       });
       assert.equal(caosceActivation.status, 200);
       const caosceActivationBody = await caosceActivation.json();
       assert.equal(caosceActivationBody.data.payload.product, "caosce-platform");
+      const wrongCaosceProduct = await fetch(`${apiUrl}/api/public/activate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activationKey: caosceIssuedBody.data.activationKey, installationId: crypto.randomUUID() }),
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(wrongCaosceProduct.status, 400, "CAOSCE keys must not activate CBT");
 
       const retry = await activate(installationId);
       assert.equal(retry.status, 200, "retry from the bound installation is idempotent");

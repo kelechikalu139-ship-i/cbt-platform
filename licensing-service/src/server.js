@@ -143,6 +143,7 @@ const createSchema = z.object({
 });
 const activationSchema = z.object({
   activationKey: z.string().trim().min(15).max(100),
+  product: z.enum(["nurse-cbt", "caosce-platform"]).default("nurse-cbt"),
   installationId: z
     .string()
     .trim()
@@ -896,7 +897,7 @@ app.post(
     const parsed = activationSchema.safeParse(req.body);
     if (!parsed.success)
       return res.status(400).json({ message: "Invalid activation request" });
-    const { activationKey, installationId } = parsed.data;
+    const { activationKey, installationId, product } = parsed.data;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -908,6 +909,10 @@ app.post(
       if (!row) {
         await client.query("ROLLBACK");
         return res.status(401).json({ message: "Activation key is invalid" });
+      }
+      if ((row.product || "nurse-cbt") !== product) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "This product key was issued for a different application" });
       }
       const failure = activationFailure(row, installationId);
       if (failure) {

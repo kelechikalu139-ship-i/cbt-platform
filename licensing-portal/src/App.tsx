@@ -755,7 +755,7 @@ export default function App() {
           )}
           {issued.product === "caosce-platform" && (
             <p className="hint" role="status">
-              CAOSCE does not yet validate these keys in the application. Do not rely on this key for access control until app-side activation is integrated.
+              CAOSCE validates this signed key against the licensing service and binds it to the activated server device. The same key cannot activate a second device.
             </p>
           )}
           {issued.product === "caosce-platform" && (
@@ -792,7 +792,7 @@ export default function App() {
               </select>
               <span className="hint">
                 {form.product === "caosce-platform"
-                  ? "Installer download is available. CAOSCE app-side key enforcement still needs integration."
+                  ? "The key activates only CAOSCE Platform and is bound to the first device that successfully activates it."
                   : `This key is for ${PRODUCT_NAMES[form.product]} only.`}
               </span>
             </label>
