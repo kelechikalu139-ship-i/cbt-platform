@@ -41,25 +41,6 @@ function normalizeDownloadUrl(value: string | undefined): string | null {
     return null;
   }
 }
-async function deleteInstitution() {
-  if (!deleteTarget || deleteConfirmation.trim() !== deleteTarget.institutionId) return;
-  setDeleteBusy(true);
-  setError("");
-  try {
-    await request(`/api/admin/institutions/${encodeURIComponent(deleteTarget.institutionId)}`, {
-      method: "DELETE",
-      body: JSON.stringify({ confirmation: deleteConfirmation.trim() }),
-    });
-    setSuccessNotice(`Deleted ${deleteTarget.institutionName} and ${deleteTarget.licenceCount} associated licence record(s).`);
-    setDeleteTarget(null);
-    setDeleteConfirmation("");
-    await load();
-  } catch (e: unknown) {
-    setError(e instanceof Error ? e.message : "Could not delete the school.");
-  } finally {
-    setDeleteBusy(false);
-  }
-}
 function normalizeHttpsDownloadUrl(value: string | undefined): string | null {
   const normalized = normalizeDownloadUrl(value);
   if (!normalized?.startsWith("https://")) return null;
@@ -306,6 +287,25 @@ export default function App() {
       setError(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+  async function deleteInstitution() {
+    if (!deleteTarget || deleteConfirmation.trim() !== deleteTarget.institutionId) return;
+    setDeleteBusy(true);
+    setError("");
+    try {
+      await request(`/api/admin/institutions/${encodeURIComponent(deleteTarget.institutionId)}`, {
+        method: "DELETE",
+        body: JSON.stringify({ confirmation: deleteConfirmation.trim() }),
+      });
+      setSuccessNotice(`Deleted ${deleteTarget.institutionName} and ${deleteTarget.licenceCount} associated licence record(s).`);
+      setDeleteTarget(null);
+      setDeleteConfirmation("");
+      await load();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not delete the school.");
+    } finally {
+      setDeleteBusy(false);
     }
   }
   useEffect(() => {
