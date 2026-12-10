@@ -451,6 +451,28 @@ app.get(
   }),
 );
 
+app.get(
+  "/api/licenses/:licenseId/status",
+  wrap(async (req, res) => {
+    const { rows } = await pool.query(
+      "SELECT id,status,installation_id,expires_at,activated_at FROM licenses WHERE id=$1",
+      [req.params.licenseId],
+    );
+    if (!rows.length) return res.status(404).json({ message: "Licence not found" });
+    const row = rows[0];
+    const now = new Date();
+    let status = row.status;
+    if (row.expires_at && new Date(row.expires_at) <= now && status === "ACTIVE") status = "EXPIRED";
+    res.json({
+      licenseId: row.id,
+      status,
+      installationId: row.installation_id,
+      activatedAt: row.activated_at,
+      expiresAt: row.expires_at,
+    });
+  }),
+);
+
 app.post(
   "/api/admin/register",
   loginLimiter,
